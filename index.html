@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bitcoin OP_RETURN Mempool Watcher</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Monaco', 'Menlo', 'Courier New', monospace;
+      background: #0a0e27;
+      color: #e0e0e0;
+      padding: 20px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      color: #fff;
+      margin-bottom: 20px;
+      font-size: 24px;
+      font-weight: bold;
+    }
+
+    .legend {
+      background: #141933;
+      padding: 15px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      border: 1px solid #2a2f4a;
+    }
+
+    .legend h2 {
+      font-size: 16px;
+      margin-bottom: 10px;
+      color: #fff;
+    }
+
+    .legend-item {
+      margin: 5px 0;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+
+    .green { color: #4ade80; }
+    .yellow { color: #fbbf24; }
+    .magenta { color: #e879f9; }
+    .red { color: #f87171; }
+    .cyan { color: #22d3ee; }
+    .gray { color: #9ca3af; }
+    .blue { color: #60a5fa; }
+    .bright { font-weight: bold; }
+
+    .bg-green { background-color: #4ade80; }
+    .bg-yellow { background-color: #fbbf24; }
+    .bg-magenta { background-color: #e879f9; }
+    .bg-red { background-color: #f87171; }
+    .bg-cyan { background-color: #22d3ee; }
+
+    .status {
+      background: #141933;
+      padding: 15px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      border: 1px solid #2a2f4a;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #4ade80;
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .status.disconnected .status-dot {
+      background: #f87171;
+      animation: none;
+    }
+
+    .stats {
+      background: #141933;
+      padding: 15px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      border: 1px solid #2a2f4a;
+    }
+
+    .stats h2 {
+      font-size: 16px;
+      margin-bottom: 15px;
+      color: #fff;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+    }
+
+    .stat-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stat-total {
+      margin-top: 15px;
+      padding-top: 15px;
+      border-top: 1px solid #2a2f4a;
+      font-weight: bold;
+    }
+
+    .chart {
+      margin-top: 20px;
+      padding-top: 20px;
+      border-top: 1px solid #2a2f4a;
+    }
+
+    .chart h3 {
+      font-size: 14px;
+      margin-bottom: 15px;
+      color: #fff;
+    }
+
+    .chart-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .chart-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .chart-label {
+      min-width: 120px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chart-bar-container {
+      flex: 1;
+      height: 24px;
+      background: #0a0e27;
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .chart-bar-fill {
+      height: 100%;
+      transition: width 0.3s ease-out;
+      display: flex;
+      align-items: center;
+      padding: 0 8px;
+      font-size: 11px;
+      font-weight: bold;
+      color: #0a0e27;
+    }
+
+    .chart-bar-fill.bg-green { background-color: #4ade80; }
+    .chart-bar-fill.bg-yellow { background-color: #fbbf24; }
+    .chart-bar-fill.bg-magenta { background-color: #e879f9; }
+    .chart-bar-fill.bg-red { background-color: #f87171; }
+    .chart-bar-fill.bg-cyan { background-color: #22d3ee; }
+
+    .chart-value {
+      min-width: 80px;
+      text-align: right;
+      font-size: 12px;
+    }
+
+    .transactions {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .transaction {
+      background: #141933;
+      padding: 20px;
+      border-radius: 8px;
+      border: 2px solid;
+      animation: slideIn 0.3s ease-out;
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateY(-10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .transaction.size-small { border-color: #4ade80; }
+    .transaction.size-medium { border-color: #fbbf24; }
+    .transaction.size-large { border-color: #e879f9; }
+    .transaction.size-very-large { border-color: #f87171; }
+    .transaction.size-huge { border-color: #22d3ee; }
+
+    .tx-header {
+      margin-bottom: 15px;
+      padding-bottom: 15px;
+      border-bottom: 1px solid #2a2f4a;
+    }
+
+    .tx-title {
+      font-size: 18px;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+
+    .tx-meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    .op-return {
+      background: #0a0e27;
+      padding: 15px;
+      border-radius: 6px;
+      margin-top: 15px;
+    }
+
+    .op-return-title {
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+
+    .data-row {
+      margin: 8px 0;
+      word-break: break-all;
+    }
+
+    .data-label {
+      color: #9ca3af;
+      margin-right: 8px;
+    }
+
+    .truncated {
+      color: #6b7280;
+      font-style: italic;
+      margin-top: 4px;
+    }
+
+    .scroll-hint {
+      text-align: center;
+      padding: 20px;
+      color: #6b7280;
+      font-style: italic;
+    }
+
+    @media (max-width: 768px) {
+      body {
+        padding: 10px;
+        font-size: 12px;
+      }
+
+      h1 {
+        font-size: 20px;
+      }
+
+      .tx-meta {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script type="module">
+    import { html, render, Component } from 'https://esm.sh/htm/preact/standalone';
+
+    // Utility functions
+    function getColorClass(bytes) {
+      if (bytes >= 400) return 'cyan';
+      if (bytes >= 200) return 'red';
+      if (bytes > 83) return 'magenta';
+      if (bytes >= 40) return 'yellow';
+      return 'green';
+    }
+
+    function getSizeLabel(bytes) {
+      if (bytes >= 400) return 'HUGE';
+      if (bytes >= 200) return 'VERY LARGE';
+      if (bytes > 83) return 'LARGE (Non-standard)';
+      if (bytes >= 40) return 'MEDIUM';
+      return 'SMALL';
+    }
+
+    function getSizeClass(bytes) {
+      if (bytes >= 400) return 'size-huge';
+      if (bytes >= 200) return 'size-very-large';
+      if (bytes > 83) return 'size-large';
+      if (bytes >= 40) return 'size-medium';
+      return 'size-small';
+    }
+
+    function extractOpReturn(tx) {
+      const opReturns = [];
+      if (!tx.out) return opReturns;
+
+      for (let i = 0; i < tx.out.length; i++) {
+        const output = tx.out[i];
+
+        if (output.script && output.script.startsWith('6a')) {
+          const data = {
+            vout: i,
+            hex: output.script,
+            value: output.value,
+            bytes: output.script.length / 2
+          };
+
+          if (output.script.length > 4) {
+            const opReturnData = output.script.substring(4);
+            data.data = opReturnData;
+
+            try {
+              const utf8 = atob(opReturnData.match(/.{1,2}/g).map(byte =>
+                String.fromCharCode(parseInt(byte, 16))
+              ).join(''));
+
+              if (/^[\x20-\x7E]*$/.test(utf8)) {
+                data.ascii = utf8;
+              } else {
+                const readable = utf8.replace(/[^\x20-\x7E]/g, '·');
+                if (readable.length > 0) {
+                  data.utf8_preview = readable;
+                }
+              }
+            } catch (e) {
+              // Not valid UTF-8
+            }
+          }
+
+          opReturns.push(data);
+        }
+      }
+
+      return opReturns;
+    }
+
+    class MempoolWatcher extends Component {
+      constructor() {
+        super();
+        this.state = {
+          connected: false,
+          transactions: [],
+          stats: {
+            total: 0,
+            small: 0,
+            medium: 0,
+            large: 0,
+            veryLarge: 0,
+            huge: 0
+          },
+          seenTxids: new Set()
+        };
+        this.maxTransactions = 50; // Keep last 50 transactions
+      }
+
+      componentDidMount() {
+        this.connectWebSocket();
+      }
+
+      componentWillUnmount() {
+        if (this.ws) {
+          this.ws.close();
+        }
+      }
+
+      connectWebSocket() {
+        console.log('Connecting to blockchain.info WebSocket...');
+        this.ws = new WebSocket('wss://ws.blockchain.info/inv');
+
+        this.ws.onopen = () => {
+          console.log('Connected to blockchain.info');
+          this.setState({ connected: true });
+          this.ws.send(JSON.stringify({ op: 'unconfirmed_sub' }));
+        };
+
+        this.ws.onmessage = (event) => {
+          try {
+            const message = JSON.parse(event.data);
+
+            if (message.op === 'utx') {
+              const tx = message.x;
+              this.processTransaction(tx);
+            }
+          } catch (error) {
+            console.error('Error processing message:', error);
+          }
+        };
+
+        this.ws.onerror = (error) => {
+          console.error('WebSocket error:', error);
+        };
+
+        this.ws.onclose = () => {
+          console.log('WebSocket closed. Reconnecting in 5 seconds...');
+          this.setState({ connected: false });
+          setTimeout(() => this.connectWebSocket(), 5000);
+        };
+      }
+
+      processTransaction(tx) {
+        const txid = tx.hash;
+
+        if (this.state.seenTxids.has(txid)) {
+          return;
+        }
+
+        const opReturns = extractOpReturn(tx);
+
+        if (opReturns.length > 0) {
+          const maxBytes = Math.max(...opReturns.map(op => op.bytes || 0));
+
+          // Update stats
+          const newStats = { ...this.state.stats };
+          newStats.total++;
+
+          if (maxBytes >= 400) {
+            newStats.huge++;
+          } else if (maxBytes >= 200) {
+            newStats.veryLarge++;
+          } else if (maxBytes > 83) {
+            newStats.large++;
+          } else if (maxBytes >= 40) {
+            newStats.medium++;
+          } else {
+            newStats.small++;
+          }
+
+          // Calculate total inputs and outputs
+          const totalIn = tx.inputs?.reduce((sum, inp) => sum + (inp.prev_out?.value || 0), 0) || 0;
+          const totalOut = tx.out?.reduce((sum, out) => sum + out.value, 0) || 0;
+          const fee = totalIn - totalOut;
+
+          const txData = {
+            txid,
+            time: new Date(tx.time * 1000),
+            size: tx.size,
+            fee,
+            inputs: tx.inputs?.length || 0,
+            outputs: tx.out?.length || 0,
+            opReturns,
+            maxBytes,
+            colorClass: getColorClass(maxBytes),
+            sizeLabel: getSizeLabel(maxBytes),
+            sizeClass: getSizeClass(maxBytes)
+          };
+
+          const newTransactions = [txData, ...this.state.transactions].slice(0, this.maxTransactions);
+          const newSeenTxids = new Set(this.state.seenTxids);
+          newSeenTxids.add(txid);
+
+          this.setState({
+            transactions: newTransactions,
+            stats: newStats,
+            seenTxids: newSeenTxids
+          });
+        }
+      }
+
+      render() {
+        const { connected, transactions, stats } = this.state;
+        const nonStandard = stats.large + stats.veryLarge + stats.huge;
+        const pct = (val) => stats.total > 0 ? ((val / stats.total) * 100).toFixed(1) : '0.0';
+
+        return html`
+          <div class="container">
+            <h1>⚡ Bitcoin OP_RETURN Mempool Watcher</h1>
+
+            <div class="legend">
+              <h2>Size Categories (total OP_RETURN script):</h2>
+              <div class="legend-item">
+                <span class="dot bg-green"></span>
+                <span class="green">GREEN</span> - Small (&lt; 40 bytes)
+              </div>
+              <div class="legend-item">
+                <span class="dot bg-yellow"></span>
+                <span class="yellow">YELLOW</span> - Medium (40-83 bytes) - Standard limit
+              </div>
+              <div class="legend-item">
+                <span class="dot bg-magenta"></span>
+                <span class="magenta">MAGENTA</span> - Large (84-200 bytes) <span class="bright">[Non-standard!]</span>
+              </div>
+              <div class="legend-item">
+                <span class="dot bg-red"></span>
+                <span class="red">RED</span> - Very Large (201-400 bytes) <span class="bright">[Non-standard!]</span>
+              </div>
+              <div class="legend-item">
+                <span class="dot bg-cyan"></span>
+                <span class="cyan">CYAN</span> - Huge (400+ bytes) <span class="bright">[Non-standard!]</span>
+              </div>
+            </div>
+
+            <div class="status ${connected ? '' : 'disconnected'}">
+              <div class="status-dot"></div>
+              <span>${connected ? '✓ Connected to blockchain.info' : '✗ Disconnected - Reconnecting...'}</span>
+            </div>
+
+            ${stats.total > 0 && html`
+              <div class="stats">
+                <h2>📊 Running Stats (${stats.total} OP_RETURN transactions)</h2>
+                <div class="stats-grid">
+                  <div class="stat-item">
+                    <span class="dot bg-green"></span>
+                    <span class="green">Small (&lt;40):</span>
+                    <span>${stats.small} (${pct(stats.small)}%)</span>
+                  </div>
+                  <div class="stat-item">
+                    <span class="dot bg-yellow"></span>
+                    <span class="yellow">Medium (40-83):</span>
+                    <span>${stats.medium} (${pct(stats.medium)}%)</span>
+                  </div>
+                  <div class="stat-item">
+                    <span class="dot bg-magenta"></span>
+                    <span class="magenta">Large (84-200):</span>
+                    <span>${stats.large} (${pct(stats.large)}%) <span class="bright">[Non-standard]</span></span>
+                  </div>
+                  <div class="stat-item">
+                    <span class="dot bg-red"></span>
+                    <span class="red">Very Large (201-400):</span>
+                    <span>${stats.veryLarge} (${pct(stats.veryLarge)}%) <span class="bright">[Non-standard]</span></span>
+                  </div>
+                  <div class="stat-item">
+                    <span class="dot bg-cyan"></span>
+                    <span class="cyan">Huge (400+):</span>
+                    <span>${stats.huge} (${pct(stats.huge)}%) <span class="bright">[Non-standard]</span></span>
+                  </div>
+                </div>
+                <div class="stat-total">
+                  Total Non-standard (&gt;83 bytes): ${nonStandard} (${pct(nonStandard)}%)
+                </div>
+
+                <div class="chart">
+                  <h3>Distribution Chart</h3>
+                  <div class="chart-bars">
+                    <div class="chart-bar">
+                      <div class="chart-label">
+                        <span class="dot bg-green"></span>
+                        <span class="green">Small</span>
+                      </div>
+                      <div class="chart-bar-container">
+                        <div class="chart-bar-fill bg-green" style="width: ${pct(stats.small)}%">
+                          ${stats.small > 0 ? `${stats.small}` : ''}
+                        </div>
+                      </div>
+                      <div class="chart-value">${pct(stats.small)}%</div>
+                    </div>
+
+                    <div class="chart-bar">
+                      <div class="chart-label">
+                        <span class="dot bg-yellow"></span>
+                        <span class="yellow">Medium</span>
+                      </div>
+                      <div class="chart-bar-container">
+                        <div class="chart-bar-fill bg-yellow" style="width: ${pct(stats.medium)}%">
+                          ${stats.medium > 0 ? `${stats.medium}` : ''}
+                        </div>
+                      </div>
+                      <div class="chart-value">${pct(stats.medium)}%</div>
+                    </div>
+
+                    <div class="chart-bar">
+                      <div class="chart-label">
+                        <span class="dot bg-magenta"></span>
+                        <span class="magenta">Large</span>
+                      </div>
+                      <div class="chart-bar-container">
+                        <div class="chart-bar-fill bg-magenta" style="width: ${pct(stats.large)}%">
+                          ${stats.large > 0 ? `${stats.large}` : ''}
+                        </div>
+                      </div>
+                      <div class="chart-value">${pct(stats.large)}%</div>
+                    </div>
+
+                    <div class="chart-bar">
+                      <div class="chart-label">
+                        <span class="dot bg-red"></span>
+                        <span class="red">Very Large</span>
+                      </div>
+                      <div class="chart-bar-container">
+                        <div class="chart-bar-fill bg-red" style="width: ${pct(stats.veryLarge)}%">
+                          ${stats.veryLarge > 0 ? `${stats.veryLarge}` : ''}
+                        </div>
+                      </div>
+                      <div class="chart-value">${pct(stats.veryLarge)}%</div>
+                    </div>
+
+                    <div class="chart-bar">
+                      <div class="chart-label">
+                        <span class="dot bg-cyan"></span>
+                        <span class="cyan">Huge</span>
+                      </div>
+                      <div class="chart-bar-container">
+                        <div class="chart-bar-fill bg-cyan" style="width: ${pct(stats.huge)}%">
+                          ${stats.huge > 0 ? `${stats.huge}` : ''}
+                        </div>
+                      </div>
+                      <div class="chart-value">${pct(stats.huge)}%</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `}
+
+            <div class="transactions">
+              ${transactions.length === 0 ? html`
+                <div class="scroll-hint">
+                  Waiting for OP_RETURN transactions...
+                </div>
+              ` : transactions.map(tx => html`
+                <${Transaction} key=${tx.txid} tx=${tx} />
+              `)}
+            </div>
+
+            ${transactions.length >= this.maxTransactions && html`
+              <div class="scroll-hint">
+                Showing last ${this.maxTransactions} transactions
+              </div>
+            `}
+          </div>
+        `;
+      }
+    }
+
+    function Transaction({ tx }) {
+      return html`
+        <div class="transaction ${tx.sizeClass}">
+          <div class="tx-header">
+            <div class="tx-title ${tx.colorClass} bright">
+              ⚡ NEW OP_RETURN TRANSACTION - ${tx.sizeLabel}
+            </div>
+            <div class="tx-meta">
+              <div><span class="gray">TXID:</span> ${tx.txid.substring(0, 16)}...</div>
+              <div><span class="gray">Time:</span> ${tx.time.toISOString()}</div>
+              <div><span class="gray">Size:</span> ${tx.size} bytes</div>
+              ${tx.fee > 0 && html`
+                <div><span class="gray">Fee:</span> ${tx.fee} sats (${(tx.fee / tx.size).toFixed(2)} sat/byte)</div>
+              `}
+              <div><span class="gray">Inputs:</span> ${tx.inputs}, <span class="gray">Outputs:</span> ${tx.outputs}</div>
+            </div>
+          </div>
+
+          ${tx.opReturns.map((opReturn, idx) => {
+            const color = getColorClass(opReturn.bytes);
+            const label = getSizeLabel(opReturn.bytes);
+            return html`
+              <div class="op-return">
+                <div class="op-return-title ${color}">
+                  --- OP_RETURN #${idx + 1} (vout ${opReturn.vout}) - ${label} ---
+                </div>
+
+                ${opReturn.bytes && html`
+                  <div class="data-row">
+                    <span class="data-label">Data (bytes):</span>
+                    <span class="${color} bright">${opReturn.bytes}</span>
+                  </div>
+                `}
+
+                ${opReturn.data && html`
+                  <div class="data-row">
+                    <span class="data-label">Data (hex):</span>
+                    <span class="gray">
+                      ${opReturn.data.length > 160 ? opReturn.data.substring(0, 160) + '...' : opReturn.data}
+                    </span>
+                    ${opReturn.data.length > 160 && html`
+                      <div class="truncated">[${opReturn.data.length - 160} more hex chars]</div>
+                    `}
+                  </div>
+                `}
+
+                ${opReturn.ascii && html`
+                  <div class="data-row">
+                    <span class="data-label">Data (ASCII):</span>
+                    <span class="${color}">
+                      ${opReturn.ascii.length > 100 ? opReturn.ascii.substring(0, 100) + '...' : opReturn.ascii}
+                    </span>
+                    ${opReturn.ascii.length > 100 && html`
+                      <div class="truncated">[${opReturn.ascii.length - 100} more chars]</div>
+                    `}
+                  </div>
+                `}
+
+                ${!opReturn.ascii && opReturn.utf8_preview && html`
+                  <div class="data-row">
+                    <span class="data-label">Data (UTF-8):</span>
+                    <span class="${color}">
+                      ${opReturn.utf8_preview.length > 100 ? opReturn.utf8_preview.substring(0, 100) + '...' : opReturn.utf8_preview}
+                    </span>
+                  </div>
+                `}
+              </div>
+            `;
+          })}
+        </div>
+      `;
+    }
+
+    render(html`<${MempoolWatcher} />`, document.getElementById('app'));
+  </script>
+</body>
+</html>
